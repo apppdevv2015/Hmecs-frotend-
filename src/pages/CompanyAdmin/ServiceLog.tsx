@@ -571,11 +571,10 @@ export default function ServiceLogs() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("all")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                    activeTab === "all"
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${activeTab === "all"
                       ? "bg-white text-blue-700 shadow-sm dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   All Activity Logs ({assignments.length})
                 </button>
@@ -583,11 +582,10 @@ export default function ServiceLogs() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("assigned")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                    activeTab === "assigned"
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${activeTab === "assigned"
                       ? "bg-white text-blue-700 shadow-sm dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   🚜 Machine Assignments
                 </button>
@@ -595,11 +593,10 @@ export default function ServiceLogs() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("service")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                    activeTab === "service"
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${activeTab === "service"
                       ? "bg-white text-blue-700 shadow-sm dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   🔧 Service & Inspection Logs
                 </button>
@@ -825,22 +822,20 @@ export default function ServiceLogs() {
 
                         <td className="px-6 py-4">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${
-                              isCrit
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${isCrit
                                 ? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
                                 : isWarn
                                   ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
                                   : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
-                            }`}
+                              }`}
                           >
                             <span
-                              className={`h-2 w-2 rounded-full ${
-                                isCrit
+                              className={`h-2 w-2 rounded-full ${isCrit
                                   ? "bg-red-500"
                                   : isWarn
                                     ? "bg-amber-500"
                                     : "bg-emerald-500"
-                              }`}
+                                }`}
                             />
                             {statusLabel}
                             {score !== undefined ? ` ${score}%` : ""}
