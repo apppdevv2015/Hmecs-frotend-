@@ -818,7 +818,7 @@ export default function SupervisorMachines() {
 
                         <td className="p-3 text-center whitespace-nowrap">
                           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            {m.components?.length || 4} Components • {m.totalSpecsCount || 15} Specs
+                            {m.components?.length ?? 0} Components • {m.totalSpecsCount ?? 0} Specs
                           </span>
                         </td>
 
