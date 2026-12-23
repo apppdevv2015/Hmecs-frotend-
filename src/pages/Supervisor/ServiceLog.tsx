@@ -48,25 +48,75 @@ export interface MachineAssignmentLog {
   assignedSupervisorName?: string | null;
   assignedBySupervisor?: string | null;
   assignedAt: string;
-  notes?: string;
+  notes?: string | null;
   logType: "assignment" | "inspection" | "service";
 }
+
+type ApiRecord = Record<string, unknown>;
+
+const asRecord = (value: unknown): ApiRecord | undefined =>
+  typeof value === "object" && value !== null
+    ? (value as ApiRecord)
+    : undefined;
+
+const readArray = (value: unknown): ApiRecord[] =>
+  Array.isArray(value)
+    ? value.filter(
+        (item): item is ApiRecord =>
+          typeof item === "object" && item !== null,
+      )
+    : [];
+
+const readString = (
+  record: ApiRecord,
+  ...keys: string[]
+): string | undefined => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string") return value;
+    if (typeof value === "number") return String(value);
+  }
+  return undefined;
+};
+
+const readNumber = (
+  record: ApiRecord,
+  ...keys: string[]
+): number | undefined => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number") return value;
+    if (typeof value === "string" && value.trim()) {
+      const parsed = Number(value);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+  }
+  return undefined;
+};
 
 const cleanMachineName = (rawName: string): string => {
   let name = String(rawName || "").trim();
   const words = name.split(/\s+/);
-  if (words.length >= 2 && words[0].toLowerCase() === words[1].toLowerCase()) {
+
+  if (
+    words.length >= 2 &&
+    words[0].toLowerCase() === words[1].toLowerCase()
+  ) {
     words.shift();
     name = words.join(" ");
   }
+
   return name;
 };
 
 const formatDate = (isoString?: string) => {
   if (!isoString) return "—";
+
   try {
     const d = new Date(isoString);
+
     if (isNaN(d.getTime())) return isoString;
+
     return d.toLocaleString("en-US", {
       month: "short",
       day: "numeric",
@@ -94,19 +144,20 @@ export default function SupervisorServiceLogs() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
-  const [selectedLog, setSelectedLog] = useState<MachineAssignmentLog | null>(
-    null,
-  );
+  const [selectedLog, setSelectedLog] =
+    useState<MachineAssignmentLog | null>(null);
 
   const fetchAssignmentData = async () => {
     try {
       setLoading(true);
+
       const token = StorageService.getToken();
       const companyId = StorageService.getCompanyId() || "";
 
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
+
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
@@ -115,200 +166,258 @@ export default function SupervisorServiceLogs() {
       const queryParam = companyId
         ? `?companyId=${encodeURIComponent(companyId)}`
         : "";
-      let assignedList: any[] = [];
+
+      let assignedList: ApiRecord[] = [];
+
+      // Fetch assigned machines
       try {
         const res = await fetch(
           `${API_BASE}/machines/all/assigned${queryParam}`,
           { headers },
         );
-        const resData = await res.json();
-        if (Array.isArray(resData?.data)) assignedList = resData.data;
-        else if (Array.isArray(resData?.assignedMachines))
-          assignedList = resData.assignedMachines;
-        else if (Array.isArray(resData)) assignedList = resData;
+
+        const rawData = await res.json();
+        const resData = asRecord(rawData);
+
+        if (resData) {
+          assignedList =
+            readArray(resData.data).length > 0
+              ? readArray(resData.data)
+              : readArray(resData.assignedMachines).length > 0
+                ? readArray(resData.assignedMachines)
+                : readArray(rawData);
+        }
       } catch (e) {
         console.warn("Failed to fetch assigned endpoint:", e);
       }
 
-      // 2. Fetch all company machines to get assignments if not returned above
+      // Fetch all machines if assigned endpoint returns no records
       if (assignedList.length === 0) {
         try {
           const res = await fetch(`${API_BASE}/machines${queryParam}`, {
             headers,
           });
-          const resData = await res.json();
-          let mList: any[] = [];
-          if (Array.isArray(resData?.data?.machines))
-            mList = resData.data.machines;
-          else if (Array.isArray(resData?.data)) mList = resData.data;
-          else if (Array.isArray(resData?.machines)) mList = resData.machines;
-          else if (Array.isArray(resData)) mList = resData;
 
-          assignedList = mList.map((m: any) => ({
-            machineId: m.id || m.machineId,
-            machineName: m.name,
-            model: m.model || m.equipmentType,
-            serialNumber: m.serialNumber,
-            equipmentType: m.equipmentType || m.category,
-            site: m.site || m.location || "Active Mining Sector",
+          const rawData = await res.json();
+          const resData = asRecord(rawData);
+
+          let mList: ApiRecord[] = [];
+
+          if (resData) {
+            const nestedData = asRecord(resData.data);
+            const nestedMachines = readArray(nestedData?.machines);
+
+            if (nestedMachines.length > 0) {
+              mList = nestedMachines;
+            } else if (readArray(resData.data).length > 0) {
+              mList = readArray(resData.data);
+            } else if (readArray(resData.machines).length > 0) {
+              mList = readArray(resData.machines);
+            } else {
+              mList = readArray(rawData);
+            }
+          }
+
+          assignedList = mList.map((m) => ({
+            machineId: readString(m, "id", "machineId"),
+            machineName: readString(m, "name", "machineName"),
+            model: readString(m, "model", "equipmentType"),
+            serialNumber: readString(m, "serialNumber"),
+            equipmentType: readString(m, "equipmentType", "category"),
+            site:
+              readString(m, "site", "location") || "Active Mining Sector",
             status:
-              m.status ||
-              (m.healthScore < 50
+              readString(m, "status") ||
+              ((readNumber(m, "healthScore") ?? 100) < 50
                 ? "Critical"
-                : m.healthScore < 85
+                : (readNumber(m, "healthScore") ?? 100) < 85
                   ? "Warning"
                   : "Optimal"),
-            healthScore: m.healthScore ?? 100,
-            assignedOperatorId: m.assignedOperatorId || m.operatorId || null,
+            healthScore: readNumber(m, "healthScore") ?? 100,
+
+            assignedOperatorId:
+              readString(m, "assignedOperatorId", "operatorId") || null,
             assignedOperatorName:
-              m.assignedOperatorName ||
-              m.operatorName ||
-              (m.assignedOperatorId
-                ? `Operator (${m.assignedOperatorId})`
-                : "David Martinez (Operator)"),
-            assignedArtisanId: m.assignedArtisanId || m.artisanId || null,
+              readString(m, "assignedOperatorName", "operatorName") || null,
+
+            assignedArtisanId:
+              readString(m, "assignedArtisanId", "artisanId") || null,
             assignedArtisanName:
-              m.assignedArtisanName ||
-              m.artisanName ||
-              (m.assignedArtisanId
-                ? `Artisan (${m.assignedArtisanId})`
-                : "Alex Vance (Lead Mechanic)"),
+              readString(m, "assignedArtisanName", "artisanName") || null,
+
             assignedSupervisorId:
-              m.assignedSupervisorId || m.supervisorId || null,
+              readString(m, "assignedSupervisorId", "supervisorId") || null,
             assignedSupervisorName:
-              m.assignedSupervisorName ||
-              m.supervisorName ||
-              "Robert Vance (Chief Supervisor)",
+              readString(m, "assignedSupervisorName", "supervisorName") ||
+              null,
+
             assignedBySupervisor:
-              m.assignedSupervisorName || "Chief Mining Supervisor",
+              readString(m, "assignedBySupervisor", "assignedSupervisorName") ||
+              null,
+
             assignedAt:
-              m.assignedAt ||
-              m.updatedAt ||
-              m.createdAt ||
-              new Date().toISOString(),
+              readString(m, "assignedAt", "updatedAt", "createdAt") || "",
+            notes: readString(m, "notes") || null,
           }));
         } catch (e) {
           console.warn("Failed to fetch fleet machines fallback:", e);
         }
       }
 
-      // 3. Fetch inspection/service audit history logs
-      let auditLogs: any[] = [];
+      // Fetch inspection and service audit history
+      let auditLogs: ApiRecord[] = [];
+
       try {
         const res = await fetch(
           `${API_BASE}/machines/inspection-history${queryParam}`,
           { headers },
         );
-        const resData = await res.json();
-        if (Array.isArray(resData?.data?.historyLogs))
-          auditLogs = resData.data.historyLogs;
-        else if (Array.isArray(resData?.historyLogs))
-          auditLogs = resData.historyLogs;
-        else if (Array.isArray(resData)) auditLogs = resData;
+
+        const rawData = await res.json();
+        const resData = asRecord(rawData);
+
+        if (resData) {
+          const nestedData = asRecord(resData.data);
+          const nestedHistory = readArray(nestedData?.historyLogs);
+
+          if (nestedHistory.length > 0) {
+            auditLogs = nestedHistory;
+          } else if (readArray(resData.historyLogs).length > 0) {
+            auditLogs = readArray(resData.historyLogs);
+          } else {
+            auditLogs = readArray(rawData);
+          }
+        }
       } catch (e) {
         console.warn("Failed to fetch inspection history:", e);
       }
 
-      // Map assigned machines into standard log items
+      // Map assigned machines
       const mappedAssignments: MachineAssignmentLog[] = assignedList.map(
-        (m: any, idx: number) => ({
-          id: `assign-${m.machineId || idx}`,
-          machineId: m.machineId || m.id || `M-${idx}`,
+        (m, idx: number) => ({
+          id: `assign-${readString(m, "machineId", "id") || idx}`,
+          machineId: readString(m, "machineId", "id") || `M-${idx}`,
           machineName: cleanMachineName(
-            m.machineName || m.name || "Mining Machine",
+            readString(m, "machineName", "name") || "Mining Machine",
           ),
           model: cleanMachineName(
-            m.model || m.equipmentType || "Equipment Model",
+            readString(m, "model", "equipmentType") || "Equipment Model",
           ),
           serialNumber:
-            String(m.serialNumber || "").replace(/^DEMO-/i, "") ||
-            `SN-HME-${1000 + idx}`,
-          equipmentType: m.equipmentType || m.category || "Mining Equipment",
-          site: m.site || m.location || "Active Mining Sector",
+            (readString(m, "serialNumber") || "").replace(/^DEMO-/i, "") ||
+            "—",
+          equipmentType:
+            readString(m, "equipmentType", "category") ||
+            "Mining Equipment",
+          site:
+            readString(m, "site", "location") || "Active Mining Sector",
           status:
-            m.status ||
-            (m.healthScore < 50
+            readString(m, "status") ||
+            ((readNumber(m, "healthScore") ?? 100) < 50
               ? "Critical"
-              : m.healthScore < 85
+              : (readNumber(m, "healthScore") ?? 100) < 85
                 ? "Warning"
                 : "Optimal"),
-          healthScore: m.healthScore !== undefined ? m.healthScore : 100,
-          assignedOperatorId: m.assignedOperatorId || null,
-          assignedOperatorName: m.assignedOperatorName || "David Martinez",
-          assignedArtisanId: m.assignedArtisanId || null,
-          assignedArtisanName: m.assignedArtisanName || "Alex Vance",
-          assignedSupervisorId: m.assignedSupervisorId || null,
+          healthScore: readNumber(m, "healthScore") ?? 100,
+
+          assignedOperatorId:
+            readString(m, "assignedOperatorId", "operatorId") || null,
+          assignedOperatorName:
+            readString(m, "assignedOperatorName", "operatorName") || null,
+
+          assignedArtisanId:
+            readString(m, "assignedArtisanId", "artisanId") || null,
+          assignedArtisanName:
+            readString(m, "assignedArtisanName", "artisanName") || null,
+
+          assignedSupervisorId:
+            readString(m, "assignedSupervisorId", "supervisorId") || null,
           assignedSupervisorName:
-            m.assignedSupervisorName ||
-            m.assignedBySupervisor ||
-            "Robert Vance (Supervisor)",
+            readString(m, "assignedSupervisorName", "assignedBySupervisor") ||
+            null,
+
           assignedBySupervisor:
-            m.assignedSupervisorName ||
-            m.assignedBySupervisor ||
-            "Robert Vance (Supervisor)",
-          assignedAt: m.assignedAt || m.updatedAt || new Date().toISOString(),
-          notes: `Assigned for standard production and daily mining operations.`,
+            readString(m, "assignedBySupervisor", "assignedSupervisorName") ||
+            null,
+
+          assignedAt:
+            readString(m, "assignedAt", "updatedAt") || "",
+          notes: readString(m, "notes") || null,
           logType: "assignment",
         }),
       );
 
-      // Map audit inspection logs into standard items
+      // Map inspection and service audit logs
       const mappedAuditLogs: MachineAssignmentLog[] = auditLogs.map(
-        (log: any, idx: number) => {
+        (log, idx: number) => {
+          const userRole = (readString(log, "userRole") || "").toLowerCase();
+
           const isSupervisor =
-            String(log.userRole || "")
-              .toLowerCase()
-              .includes("super") ||
-            String(log.userRole || "")
-              .toLowerCase()
-              .includes("admin");
+            userRole.includes("supervisor") || userRole.includes("admin");
+
+          const isOperator = userRole.includes("operator");
+          const isArtisan = userRole.includes("artisan");
+
           return {
-            id: `audit-${log.id || idx}`,
-            machineId: log.machineId || `M-${idx}`,
+            id: `audit-${readString(log, "id") || idx}`,
+            machineId: readString(log, "machineId") || `M-${idx}`,
             machineName: cleanMachineName(
-              log.machineName || log.modelName || "Mining Machine",
+              readString(log, "machineName", "modelName") ||
+                "Mining Machine",
             ),
             model: cleanMachineName(
-              log.modelName || log.machineName || "Model",
+              readString(log, "modelName", "machineName") || "Model",
             ),
             serialNumber:
-              String(log.serialNumber || "").replace(/^DEMO-/i, "") ||
-              `SN-HME-${2000 + idx}`,
-            equipmentType: log.category || "Heavy Machinery",
-            site: "Active Mining Sector",
+              (readString(log, "serialNumber") || "").replace(/^DEMO-/i, "") ||
+              "—",
+            equipmentType:
+              readString(log, "category") || "Heavy Machinery",
+            site:
+              readString(log, "site", "location") ||
+              "Active Mining Sector",
             status:
-              log.overallStatus ||
-              (log.overallHealthScore < 50
+              readString(log, "overallStatus") ||
+              ((readNumber(log, "overallHealthScore") ?? 100) < 50
                 ? "Critical"
-                : log.overallHealthScore < 85
+                : (readNumber(log, "overallHealthScore") ?? 100) < 85
                   ? "Warning"
                   : "Optimal"),
-            healthScore: log.overallHealthScore ?? 100,
-            assignedOperatorId: !isSupervisor ? log.userId : null,
-            assignedOperatorName: !isSupervisor
-              ? log.userName
-              : "Operator Team",
-            assignedArtisanId: log.userId,
-            assignedArtisanName: log.userName || "Maintenance Tech",
-            assignedSupervisorId: isSupervisor ? log.userId : null,
+            healthScore: readNumber(log, "overallHealthScore") ?? 100,
+
+            assignedOperatorId: isOperator
+              ? readString(log, "userId") || null
+              : null,
+            assignedOperatorName: isOperator
+              ? readString(log, "userName") || null
+              : null,
+
+            assignedArtisanId: isArtisan
+              ? readString(log, "userId") || null
+              : null,
+            assignedArtisanName: isArtisan
+              ? readString(log, "userName") || null
+              : null,
+
+            assignedSupervisorId: isSupervisor
+              ? readString(log, "userId") || null
+              : null,
             assignedSupervisorName: isSupervisor
-              ? `${log.userName} (${log.userRole})`
-              : "Company Admin",
+              ? readString(log, "userName") || null
+              : null,
+
             assignedBySupervisor: isSupervisor
-              ? `${log.userName} (${log.userRole})`
-              : "Company Admin",
-            assignedAt: log.createdAt || new Date().toISOString(),
-            notes:
-              log.actionDescription ||
-              `${log.componentName || "Component"} Diagnostic Routine Inspection Recorded.`,
+              ? readString(log, "userName") || null
+              : null,
+
+            assignedAt: readString(log, "createdAt") || "",
+            notes: readString(log, "actionDescription") || null,
             logType: "service",
           };
         },
       );
 
-      // Combine all assignment records
-      const combined = [...mappedAssignments, ...mappedAuditLogs];
-      setAssignments(combined);
+      setAssignments([...mappedAssignments, ...mappedAuditLogs]);
     } catch (err) {
       console.error("Failed to load assignment and service logs:", err);
     } finally {
@@ -320,22 +429,25 @@ export default function SupervisorServiceLogs() {
     fetchAssignmentData();
   }, []);
 
-const uniqueSupervisors = useMemo(() => {
-  const list = assignments
-    .map((a) => a.assignedSupervisorName || a.assignedBySupervisor)
-    .filter((s): s is string => Boolean(s));
-  return ["All", ...Array.from(new Set(list))];
-}, [assignments]);
+  const uniqueSupervisors = useMemo(() => {
+    const list = assignments
+      .map((a) => a.assignedSupervisorName || a.assignedBySupervisor)
+      .filter((s): s is string => Boolean(s));
+
+    return ["All", ...Array.from(new Set(list))];
+  }, [assignments]);
 
   // Filtered logs
   const filteredLogs = useMemo(() => {
     return assignments.filter((item) => {
-      // Tab filter
-      if (activeTab === "assigned" && item.logType !== "assignment")
+      if (activeTab === "assigned" && item.logType !== "assignment") {
         return false;
-      if (activeTab === "service" && item.logType !== "service") return false;
+      }
 
-      // Supervisor filter
+      if (activeTab === "service" && item.logType !== "service") {
+        return false;
+      }
+
       if (
         supervisorFilter !== "All" &&
         item.assignedSupervisorName !== supervisorFilter &&
@@ -346,6 +458,7 @@ const uniqueSupervisors = useMemo(() => {
 
       // Search query
       const q = searchTerm.trim().toLowerCase();
+
       if (!q) return true;
 
       return (
@@ -364,6 +477,7 @@ const uniqueSupervisors = useMemo(() => {
 
   // Pagination
   const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
+
   const paginatedLogs = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredLogs.slice(start, start + pageSize);
@@ -378,12 +492,15 @@ const uniqueSupervisors = useMemo(() => {
     const assignedCount = assignments.filter(
       (a) => a.assignedOperatorName || a.assignedArtisanName,
     ).length;
+
     const operatorsCount = new Set(
       assignments.map((a) => a.assignedOperatorName).filter(Boolean),
     ).size;
+
     const artisansCount = new Set(
       assignments.map((a) => a.assignedArtisanName).filter(Boolean),
     ).size;
+
     const supervisorsCount = new Set(
       assignments
         .map((a) => a.assignedSupervisorName || a.assignedBySupervisor)
@@ -441,7 +558,7 @@ const uniqueSupervisors = useMemo(() => {
             </div>
           </div>
 
-          {/* 4 Stats Cards */}
+          {/* Stats Cards */}
           <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-[#101f33]/60">
               <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
@@ -523,39 +640,38 @@ const uniqueSupervisors = useMemo(() => {
                 <button
                   type="button"
                   onClick={() => setActiveTab("all")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                    activeTab === "all"
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${activeTab === "all"
                       ? "bg-white text-blue-700 shadow-sm dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   All Activity Logs ({assignments.length})
                 </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("assigned")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                    activeTab === "assigned"
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${activeTab === "assigned"
                       ? "bg-white text-blue-700 shadow-sm dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   🚜 Machine Assignments
                 </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("service")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                    activeTab === "service"
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${activeTab === "service"
                       ? "bg-white text-blue-700 shadow-sm dark:bg-blue-600 dark:text-white"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                  }`}
+                    }`}
                 >
                   🔧 Service & Inspection Logs
                 </button>
               </div>
 
-              {/* Right Filter Controls */}
+              {/* Filters */}
               <div className="flex flex-wrap items-center gap-3">
                 {/* Search Bar */}
                 <div className="relative h-10 min-w-[200px] sm:w-60">
@@ -648,7 +764,9 @@ const uniqueSupervisors = useMemo(() => {
                   </tr>
                 ) : (
                   paginatedLogs.map((log, index) => {
-                    const rowNumber = (currentPage - 1) * pageSize + index + 1;
+                    const rowNumber =
+                      (currentPage - 1) * pageSize + index + 1;
+
                     const score = log.healthScore ?? 100;
                     const isCrit = score < 50 || log.status === "Critical";
                     const isWarn =
@@ -670,10 +788,12 @@ const uniqueSupervisors = useMemo(() => {
                             <span className="text-sm font-extrabold tracking-tight text-slate-950 dark:text-white">
                               {log.machineName}
                             </span>
+
                             <div className="mt-1 flex items-center gap-2">
                               <span className="rounded-md bg-blue-50 border border-blue-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-blue-950/60 dark:border-blue-900/50 dark:text-blue-300">
                                 {log.serialNumber}
                               </span>
+
                               <span className="text-[11px] font-semibold text-slate-400">
                                 {log.equipmentType}
                               </span>
@@ -681,7 +801,7 @@ const uniqueSupervisors = useMemo(() => {
                           </div>
                         </td>
 
-                        {/* Assigned To (Operator / Artisan) */}
+                        {/* Assigned To */}
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1.5">
                             {log.assignedOperatorName && (
@@ -689,9 +809,11 @@ const uniqueSupervisors = useMemo(() => {
                                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-black text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
                                   👤
                                 </span>
+
                                 <span className="text-xs font-bold text-slate-900 dark:text-white">
                                   {log.assignedOperatorName}
                                 </span>
+
                                 <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                                   Operator
                                 </span>
@@ -703,9 +825,11 @@ const uniqueSupervisors = useMemo(() => {
                                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-[10px] font-black text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
                                   🔧
                                 </span>
+
                                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
                                   {log.assignedArtisanName}
                                 </span>
+
                                 <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                                   Artisan / Mechanic
                                 </span>
@@ -721,18 +845,20 @@ const uniqueSupervisors = useMemo(() => {
                           </div>
                         </td>
 
-                        {/* Assigned By (Supervisor) */}
+                        {/* Assigned By */}
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
                             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
                               <ShieldCheck size={14} />
                             </div>
+
                             <div className="flex flex-col">
                               <span className="text-xs font-bold text-slate-900 dark:text-white">
                                 {log.assignedSupervisorName ||
                                   log.assignedBySupervisor ||
-                                  "Chief Supervisor"}
+                                  "Not recorded"}
                               </span>
+
                               <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
                                 Authorizing Supervisor
                               </span>
@@ -746,6 +872,7 @@ const uniqueSupervisors = useMemo(() => {
                             <span className="text-xs font-bold text-slate-900 dark:text-white">
                               {formatDate(log.assignedAt)}
                             </span>
+
                             <span className="mt-0.5 text-[10px] font-semibold text-slate-400">
                               📍 {log.site}
                             </span>
@@ -755,23 +882,22 @@ const uniqueSupervisors = useMemo(() => {
                         {/* Health Status */}
                         <td className="px-6 py-4">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${
-                              isCrit
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${isCrit
                                 ? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
                                 : isWarn
                                   ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
                                   : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
-                            }`}
+                              }`}
                           >
                             <span
-                              className={`h-2 w-2 rounded-full ${
-                                isCrit
+                              className={`h-2 w-2 rounded-full ${isCrit
                                   ? "bg-red-500"
                                   : isWarn
                                     ? "bg-amber-500"
                                     : "bg-emerald-500"
-                              }`}
+                                }`}
                             />
+
                             {isCrit
                               ? "Critical"
                               : isWarn
@@ -800,7 +926,7 @@ const uniqueSupervisors = useMemo(() => {
             </table>
           </div>
 
-          {/* Pagination Footer */}
+          {/* Pagination */}
           <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 p-4 dark:border-slate-800 sm:flex-row">
             <div className="flex items-center gap-3">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -809,6 +935,7 @@ const uniqueSupervisors = useMemo(() => {
 
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 <span>Per page:</span>
+
                 <select
                   value={pageSize}
                   onChange={(e) => setPageSize(Number(e.target.value))}
@@ -878,10 +1005,12 @@ function AssignmentDetailModal({
         <div className="flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-blue-600 to-indigo-700 px-6 py-4 text-white">
           <div className="flex items-center gap-2.5">
             <ShieldCheck size={20} />
+
             <div>
               <h3 className="text-base font-black tracking-tight">
                 Machine Assignment Record
               </h3>
+
               <p className="text-xs text-blue-100">
                 Complete authorization & supervisor tracking details
               </p>
@@ -899,18 +1028,21 @@ function AssignmentDetailModal({
 
         {/* Modal Body */}
         <div className="space-y-4 p-6 text-xs text-slate-700 dark:text-slate-300">
-          {/* Machine summary */}
+          {/* Machine Summary */}
           <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4 dark:border-blue-900/40 dark:bg-blue-950/30">
             <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
               Assigned Equipment
             </span>
+
             <h4 className="mt-1 text-base font-black text-slate-900 dark:text-white">
               {log.machineName}
             </h4>
+
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="rounded bg-white border border-blue-200 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:bg-[#101f33] dark:border-blue-900 dark:text-blue-300">
                 {log.serialNumber}
               </span>
+
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 • {log.model} ({log.equipmentType})
               </span>
@@ -924,9 +1056,11 @@ function AssignmentDetailModal({
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Assigned Operator (Driver)
               </span>
+
               <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">
                 👤 {log.assignedOperatorName || "Not assigned"}
               </p>
+
               <p className="mt-0.5 text-[11px] text-slate-400">
                 ID: {log.assignedOperatorId || "N/A"}
               </p>
@@ -937,26 +1071,30 @@ function AssignmentDetailModal({
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Assigned Artisan (Mechanic)
               </span>
+
               <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">
                 🔧 {log.assignedArtisanName || "Not assigned"}
               </p>
+
               <p className="mt-0.5 text-[11px] text-slate-400">
                 ID: {log.assignedArtisanId || "N/A"}
               </p>
             </div>
           </div>
 
-          {/* Supervisor / Authority */}
+          {/* Supervisor */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-[#101f33]/60">
             <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               Authorized & Assigned By (Supervisor)
             </span>
+
             <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white">
               🛡️{" "}
               {log.assignedSupervisorName ||
                 log.assignedBySupervisor ||
-                "Chief Supervisor"}
+                "Not recorded"}
             </p>
+
             <p className="mt-0.5 text-[11px] text-slate-400">
               Site: {log.site} • Recorded: {formatDate(log.assignedAt)}
             </p>
@@ -967,9 +1105,9 @@ function AssignmentDetailModal({
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Operational Notes & Remarks
             </span>
+
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              {log.notes ||
-                "Machine is assigned and ready for daily operations."}
+              {log.notes || "No notes recorded."}
             </p>
           </div>
         </div>
