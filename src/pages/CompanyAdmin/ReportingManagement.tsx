@@ -120,7 +120,11 @@ const ROLE_CFG: Record<Role, { label: string; color: string; bg: string }> = {
     color: "text-emerald-700",
     bg: "bg-emerald-100",
   },
-  artisan: { label: "Artisan", color: "text-violet-700", bg: "bg-violet-100" },
+  artisan: {
+    label: "Artisan",
+    color: "text-violet-700",
+    bg: "bg-violet-100"
+  },
   unknown: {
     label: "Unknown",
     color: "text-slate-700",
@@ -1590,7 +1594,7 @@ function HistoryPage({
     grouped[key].push(entry);
   });
 
- const groupKeys = Object.keys(grouped);
+  const groupKeys = Object.keys(grouped);
 
   const approvedCount = history.filter(
     (entry) => entry.action === "approved",
@@ -1946,7 +1950,7 @@ export default function ReportDashboard() {
     },
     [],
   );
-  
+
   // ----------------------------------------------------------
   // LOAD REPORTS AND HISTORY
   // ----------------------------------------------------------
