@@ -11,7 +11,7 @@ import type {
 // TYPES
 // ============================================================
 
-type Role = "supervisor" | "operator" | "engineer" | "admin" | "unknown";
+type Role = "supervisor" | "operator" | "engineer" | "admin" | "artisan" | "unknown";
 type Page = "reports" | "history";
 type ToastType = "success" | "error" | "warning" | "info";
 
@@ -120,6 +120,7 @@ const ROLE_CFG: Record<Role, { label: string; color: string; bg: string }> = {
     color: "text-emerald-700",
     bg: "bg-emerald-100",
   },
+  artisan: { label: "Artisan", color: "text-violet-700", bg: "bg-violet-100" },
   unknown: {
     label: "Unknown",
     color: "text-slate-700",
@@ -230,10 +231,10 @@ const roleCanApprove = (role: Role) =>
 
 const normalizeRole = (role?: string | null): Role => {
   const value = role?.toLowerCase().trim().replace(/[\s-]+/g, "_");
-
   if (value?.includes("supervisor")) return "supervisor";
   if (value?.includes("operator")) return "operator";
   if (value?.includes("engineer")) return "engineer";
+  if (value?.includes("artisan")) return "artisan";
   if (value?.includes("admin")) return "admin";
 
   return "unknown";
@@ -1251,6 +1252,7 @@ function ReportsPage({
                 ["supervisor", "Supervisor"],
                 ["operator", "Operator"],
                 ["engineer", "Engineer"],
+                ["artisan", "Artisan"],
                 ["admin", "Admin"],
                 ["unknown", "Unknown"],
               ],
@@ -1707,6 +1709,7 @@ function HistoryPage({
             <option value="all">All Roles</option>
             <option value="supervisor">Supervisor</option>
             <option value="engineer">Engineer</option>
+            <option value="artisan">Artisan</option>
             <option value="operator">Operator</option>
             <option value="admin">Admin</option>
             <option value="unknown">Unknown</option>
