@@ -602,3 +602,19 @@ async deleteAttachment(
     );
   },
 };
+export const fetchAllJobCards = async (): Promise<JobCard[]> => {
+  const all = new Map<string, JobCard>();
+
+  for (let page = 1; ; page++) {
+    const res = await jobCardService.getJobCards({ page, limit: 100 });
+    if (!res.success) throw new Error("Unable to fetch job cards.");
+
+    const before = all.size;
+    res.data.items.forEach((card) => all.set(card.id, card));
+
+    if (all.size >= res.data.total) break;
+    if (all.size === before) throw new Error("Job card pagination incomplete.");
+  }
+
+  return [...all.values()];
+};
