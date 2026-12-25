@@ -274,11 +274,16 @@ export default function SupervisorDashboard() {
       ]);
 
       let loadedFleet: any[] = [];
+      console.log("fleetRes", fleetRes);
+
       if (fleetRes.status === "fulfilled") {
         const val: any = fleetRes.value;
-        const list = val?.data?.fleetData ?? val?.fleetData ?? [];
+        const list =
+          val?.data?.data?.fleetData ?? val?.data?.fleetData ?? val?.fleetData ?? [];
         loadedFleet = list.map((m: any) => ({ ...m, id: m.dbId }));
       }
+
+      console.log("fleet", loadedFleet.map((m) => [m.name, m.risk]));
 
       if (tasksRes.status === "fulfilled") {
         const data: any = tasksRes.value;
@@ -419,9 +424,9 @@ export default function SupervisorDashboard() {
 
   // Helper to extract clean health score for any machine
   const getMachineHealthScore = useCallback((m: any): number => {
-    const risk = String(m.risk || "").toLowerCase();   
-    if (risk === "critical") return 35;                
-    if (risk === "warning") return 65;                 
+    const risk = String(m.risk || "").toLowerCase();
+    if (risk === "critical") return 35;
+    if (risk === "warning") return 65;
     if (m.healthPercent != null && !isNaN(Number(m.healthPercent))) return Number(m.healthPercent);
     if (m.healthScore != null && !isNaN(Number(m.healthScore))) return Number(m.healthScore);
     if (typeof m.health === "number" && !isNaN(m.health)) return m.health;
