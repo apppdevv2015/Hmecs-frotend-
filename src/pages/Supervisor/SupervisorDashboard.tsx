@@ -662,25 +662,25 @@ export default function SupervisorDashboard() {
   }, [jobCards]);
 
   const taskTrendData = useMemo(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - 6);
-
     const data = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
       day,
       completed: 0,
       pending: 0,
     }));
 
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
+
     jobCards.forEach((card) => {
       const state = getCardState(card);
       if (state !== "completed" && state !== "pending") return;
 
-      const raw =
+      const d = new Date(
         state === "completed"
           ? card.supervisorApprovedAt || card.actualFinishDate || card.createdAt
-          : card.createdAt;
-      const d = new Date(raw);
+          : card.createdAt
+      );
       if (!(d >= start)) return;
 
       data[(d.getDay() + 6) % 7][state] += 1;
