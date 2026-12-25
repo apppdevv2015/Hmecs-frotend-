@@ -689,6 +689,15 @@ export default function SupervisorDashboard() {
     return data;
   }, [jobCards]);
 
+  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
+  const today = new Date().toLocaleDateString("en-US", { weekday: "short" });
+
+  const chartData = taskTrendData.map((item) =>
+    item.day === (hoveredDay ?? today)
+      ? item
+      : { ...item, completed: 0, pending: 0 }
+  );
+
   // Dynamic Recent Activities Feed
   const recentActivities: ActivityItem[] = useMemo(() => {
     if (history && history.length > 0) {
@@ -880,6 +889,7 @@ export default function SupervisorDashboard() {
 
         {/* ── Weekly Chart + Alert Priority ─────────────────────────────────── */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+          
           {/* Area Chart */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424] xl:col-span-2">
             <SectionHeader
@@ -895,8 +905,10 @@ export default function SupervisorDashboard() {
             <div className="h-[280px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <AreaChart
-                  data={taskTrendData}
+                  data={chartData}
                   margin={{ top: 4, right: 4, bottom: 0, left: -16 }}
+                  onMouseMove={(state: any) => setHoveredDay(state?.activeLabel ?? null)}
+                  onMouseLeave={() => setHoveredDay(null)}
                 >
                   <defs>
                     <linearGradient id="gCompleted" x1="0" y1="0" x2="0" y2="1">
@@ -908,22 +920,9 @@ export default function SupervisorDashboard() {
                       <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid
-                    strokeDasharray="2 4"
-                    stroke={gridStroke}
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="day"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={axisTickStyle}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tick={axisTickStyle}
-                  />
+                  <CartesianGrid strokeDasharray="2 4" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTickStyle} />
+                  <YAxis tickLine={false} axisLine={false} tick={axisTickStyle} allowDecimals={false} />
                   <Tooltip content={<CustomTooltip />} />
                   <Area
                     type="monotone"
@@ -934,6 +933,7 @@ export default function SupervisorDashboard() {
                     fill="url(#gCompleted)"
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
+                    isAnimationActive={false}
                   />
                   <Area
                     type="monotone"
@@ -944,6 +944,7 @@ export default function SupervisorDashboard() {
                     fill="url(#gPending)"
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -954,18 +955,13 @@ export default function SupervisorDashboard() {
                 { label: "Pending", color: "#f59e0b" },
               ].map((l) => (
                 <div key={l.label} className="flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ background: l.color }}
-                  />
-                  <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                    {l.label}
-                  </span>
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />
+                  <span className="text-[12px] text-slate-500 dark:text-slate-400">{l.label}</span>
                 </div>
               ))}
             </div>
           </div>
-
+          
           {/* Donut / Alert Priority */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424]">
             <SectionHeader
