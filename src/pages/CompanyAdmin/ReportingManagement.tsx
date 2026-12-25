@@ -11,7 +11,7 @@ import type {
 // TYPES
 // ============================================================
 
-type Role = "supervisor" | "operator" | "engineer" | "admin" | "unknown";
+type Role = "supervisor" | "operator" | "engineer" | "admin" | "artisan" | "unknown";
 type Page = "reports" | "history";
 type ToastType = "success" | "error" | "warning" | "info";
 
@@ -119,6 +119,11 @@ const ROLE_CFG: Record<Role, { label: string; color: string; bg: string }> = {
     label: "Admin",
     color: "text-emerald-700",
     bg: "bg-emerald-100",
+  },
+  artisan: {
+    label: "Artisan",
+    color: "text-violet-700",
+    bg: "bg-violet-100"
   },
   unknown: {
     label: "Unknown",
@@ -230,10 +235,10 @@ const roleCanApprove = (role: Role) =>
 
 const normalizeRole = (role?: string | null): Role => {
   const value = role?.toLowerCase().trim().replace(/[\s-]+/g, "_");
-
   if (value?.includes("supervisor")) return "supervisor";
   if (value?.includes("operator")) return "operator";
   if (value?.includes("engineer")) return "engineer";
+  if (value?.includes("artisan")) return "artisan";
   if (value?.includes("admin")) return "admin";
 
   return "unknown";
@@ -1251,6 +1256,7 @@ function ReportsPage({
                 ["supervisor", "Supervisor"],
                 ["operator", "Operator"],
                 ["engineer", "Engineer"],
+                ["artisan", "Artisan"],
                 ["admin", "Admin"],
                 ["unknown", "Unknown"],
               ],
@@ -1588,7 +1594,7 @@ function HistoryPage({
     grouped[key].push(entry);
   });
 
- const groupKeys = Object.keys(grouped);
+  const groupKeys = Object.keys(grouped);
 
   const approvedCount = history.filter(
     (entry) => entry.action === "approved",
@@ -1707,6 +1713,7 @@ function HistoryPage({
             <option value="all">All Roles</option>
             <option value="supervisor">Supervisor</option>
             <option value="engineer">Engineer</option>
+            <option value="artisan">Artisan</option>
             <option value="operator">Operator</option>
             <option value="admin">Admin</option>
             <option value="unknown">Unknown</option>
@@ -1943,7 +1950,7 @@ export default function ReportDashboard() {
     },
     [],
   );
-  
+
   // ----------------------------------------------------------
   // LOAD REPORTS AND HISTORY
   // ----------------------------------------------------------

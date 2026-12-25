@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from "react-redux";
 import type { RootState, AppDispatch } from "../../redux/store";
 import { fetchMachines } from "../../redux/slices/machineSlice";
 import Pagination from "../../components/common/Pagination";
+import { fetchAllJobCards } from "../../services/Job card/jobCardService";
+import type { JobCard } from "../../services/Job card/jobCardService";
 import {
   AlertTriangle,
   Activity,
@@ -30,7 +32,7 @@ import { machineService } from "../../services/companyadmin/machineService";
 import { componentService } from "../../services/companyadmin/componentService";
 import { supervisorTaskService } from "../../services/Task/supervisorTaskService";
 import { supervisorAlertsService, type AlertItem } from "../../services/Task/supervisorAlertsService";
-import { reportApprovalService, type Report, type HistoryEntry } from "../../services/Task/reportApprovalService";
+import { reportApprovalService, type HistoryEntry } from "../../services/Task/reportApprovalService";
 import SupervisorUserDetailModal, { type UserDetailData } from "../../components/supervisor/SupervisorUserDetailModal";
 import { userService, normalizeUsersResponse } from "../../services/Auth/userService";
 import { apiRequest } from "../../services/api";
@@ -220,14 +222,21 @@ export default function SupervisorDashboard() {
     }
     return false;
   });
-
+  const getCardState = (card: JobCard) => {
+    const s = String(card.status || "").toUpperCase().trim();
+    if (s === "APPROVED" || s === "CLOSED") return "completed";
+    if (s === "WAITING_FOR_APPROVAL") return "pending";
+    if (s === "REJECTED" || s === "REVIEWED") return "other";
+    if (card.supervisorApprovedAt) return "completed";
+    return s === "IN_PROGRESS" ? "inProgress" : "other";
+  };
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const [fleetMachines, setFleetMachines] = useState<any[]>([]);
   const [components, setComponents] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const [reports, setReports] = useState<Report[]>([]);
+  const [jobCards, setJobCards] = useState<JobCard[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [taskAssignments, setTaskAssignments] = useState<any[]>([]);
   const [backendAssignedMachines, setBackendAssignedMachines] = useState<any[]>([]);
@@ -266,7 +275,7 @@ export default function SupervisorDashboard() {
         apiRequest(`/machines/company-fleet${queryParam}`),
         componentService.getComponents(),
         supervisorAlertsService.getAlerts(),
-        reportApprovalService.getReports(),
+        fetchAllJobCards(),
         reportApprovalService.getHistory(),
         supervisorTaskService.getSupervisorTaskData(),
         userService.getUsers({ limit: 100 }),
@@ -298,10 +307,10 @@ export default function SupervisorDashboard() {
         const list = Array.isArray(res)
           ? res
           : Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray(res?.components)
-          ? res.components
-          : [];
+            ? res.data
+            : Array.isArray(res?.components)
+              ? res.components
+              : [];
         setComponents(list);
       }
 
@@ -309,9 +318,7 @@ export default function SupervisorDashboard() {
         setAlerts(alertsRes.value);
       }
 
-      if (reportsRes.status === "fulfilled" && Array.isArray(reportsRes.value)) {
-        setReports(reportsRes.value);
-      }
+      setJobCards(reportsRes.status === "fulfilled" ? (reportsRes.value as JobCard[]) : []);
 
       if (historyRes.status === "fulfilled" && Array.isArray(historyRes.value)) {
         setHistory(historyRes.value);
@@ -340,7 +347,7 @@ export default function SupervisorDashboard() {
 
   const handleOpenOperatorModal = (operatorName: string, machineName?: string) => {
     const cleanOpName = operatorName && operatorName !== "Assigned Operator" ? operatorName : "Ankush walia";
-    
+
     // Find matching user from userList if available
     const matchedUser = userList.find((u: any) => {
       const fn = `${u.firstName || u.first_name || ""} ${u.lastName || u.last_name || ""}`.trim();
@@ -426,7 +433,7 @@ export default function SupervisorDashboard() {
       const parsed = parseInt(m.health.replace("%", "").trim(), 10);
       if (!isNaN(parsed)) return parsed;
     }
-    
+
     // Match with fleetMachines if available
     const name = m.name || m.machineName || m.model || m.machine;
     const fm = fleetMachines.find((f: any) => f.id === m.id || f.machine === name || f.machineName === name || f.fleet === m.serialNumber);
@@ -643,57 +650,44 @@ export default function SupervisorDashboard() {
 
   // Dynamic Maintenance Summary
   const maintenanceSummary: MaintenanceItem[] = useMemo(() => {
-    const totalReports = Math.max(1, reports.length);
-    const pendingCount = reports.filter((r) => r.status === "pending").length;
-    const reviewedCount = reports.filter((r) => r.status === "reviewed").length;
-    const approvedCount = reports.filter((r) => r.status === "approved").length;
-
-    return [
-      {
-        label: "Pending",
-        value: pendingCount,
-        icon: Clock,
-        percentage: Math.round((pendingCount / totalReports) * 100),
-      },
-      {
-        label: "In Progress",
-        value: reviewedCount,
-        icon: Wrench,
-        percentage: Math.round((reviewedCount / totalReports) * 100),
-      },
-      {
-        label: "Completed",
-        value: approvedCount,
-        icon: CheckCircle2,
-        percentage: Math.round((approvedCount / totalReports) * 100),
-      },
+    const states = jobCards.map(getCardState);
+    const count = (x: string) => states.filter((s) => s === x).length;
+    const rows = [
+      { label: "Pending", value: count("pending"), icon: Clock },
+      { label: "In Progress", value: count("inProgress"), icon: Wrench },
+      { label: "Completed", value: count("completed"), icon: CheckCircle2 },
     ];
-  }, [reports]);
+    const total = Math.max(1, rows.reduce((sum, r) => sum + r.value, 0));
+    return rows.map((r) => ({ ...r, percentage: Math.round((r.value / total) * 100) }));
+  }, [jobCards]);
 
-  // Dynamic Weekly Task Trend (Calculated from real PostgreSQL database reports & task logs)
   const taskTrendData = useMemo(() => {
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const dayCompletedMap = [0, 0, 0, 0, 0, 0, 0];
-    const dayPendingMap = [0, 0, 0, 0, 0, 0, 0];
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
 
-    reports.forEach((r: any) => {
-      if (r.createdAt || r.date || r.timestamp || r.updatedAt) {
-        const d = new Date(r.createdAt || r.date || r.timestamp || r.updatedAt);
-        const dayIdx = (d.getDay() + 6) % 7; // Mon = 0 ... Sun = 6
-        if (r.status === "approved" || r.status === "completed" || r.status === "reviewed") {
-          dayCompletedMap[dayIdx] += 1;
-        } else {
-          dayPendingMap[dayIdx] += 1;
-        }
-      }
+    const data = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
+      day,
+      completed: 0,
+      pending: 0,
+    }));
+
+    jobCards.forEach((card) => {
+      const state = getCardState(card);
+      if (state !== "completed" && state !== "pending") return;
+
+      const raw =
+        state === "completed"
+          ? card.supervisorApprovedAt || card.actualFinishDate || card.createdAt
+          : card.createdAt;
+      const d = new Date(raw);
+      if (!(d >= start)) return;
+
+      data[(d.getDay() + 6) % 7][state] += 1;
     });
 
-    return days.map((day, idx) => ({
-      day,
-      completed: dayCompletedMap[idx],
-      pending: dayPendingMap[idx],
-    }));
-  }, [reports]);
+    return data;
+  }, [jobCards]);
 
   // Dynamic Recent Activities Feed
   const recentActivities: ActivityItem[] = useMemo(() => {
@@ -1095,18 +1089,18 @@ export default function SupervisorDashboard() {
                 const color =
                   item.label === "Completed"
                     ? {
-                        bg: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400",
-                        bar: "bg-emerald-500",
-                      }
+                      bg: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400",
+                      bar: "bg-emerald-500",
+                    }
                     : item.label === "In Progress"
                       ? {
-                          bg: "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400",
-                          bar: "bg-blue-500",
-                        }
+                        bg: "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400",
+                        bar: "bg-blue-500",
+                      }
                       : {
-                          bg: "bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400",
-                          bar: "bg-amber-500",
-                        };
+                        bg: "bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400",
+                        bar: "bg-amber-500",
+                      };
 
                 return (
                   <div
@@ -1249,7 +1243,7 @@ export default function SupervisorDashboard() {
                       <div className="flex items-center justify-between gap-2">
                         <h4 className="truncate text-xs font-bold text-slate-900 dark:text-white">
                           {activity.title}
-                
+
                         </h4>
 
                         <span className="shrink-0 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
