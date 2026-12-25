@@ -276,18 +276,9 @@ export default function SupervisorDashboard() {
       let loadedFleet: any[] = [];
       if (fleetRes.status === "fulfilled") {
         const val: any = fleetRes.value;
-        const list =
-          val?.fleetData ??
-          val?.data?.fleetData ??
-          val?.data?.data?.fleetData ??
-          [];
-        loadedFleet = list.map((m: any) => ({ ...m, id: m.dbId }));
-        console.log("FLEET CHECK", val, loadedFleet);
-      } else {
-        console.log("FLEET FAILED", fleetRes.reason);
+        const list = Array.isArray(val) ? val : (Array.isArray(val?.data) ? val.data : []);
+        if (list.length > 0) loadedFleet = list;
       }
-
-      console.log("fleet", loadedFleet.map((m) => [m.name, m.risk]));
 
       if (tasksRes.status === "fulfilled") {
         const data: any = tasksRes.value;
@@ -428,33 +419,23 @@ export default function SupervisorDashboard() {
 
   // Helper to extract clean health score for any machine
   const getMachineHealthScore = useCallback((m: any): number => {
-    const risk = String(m.risk || "").toLowerCase();
-    if (risk === "critical") return 35;
-    if (risk === "warning") return 65;
-    if (m.healthPercent != null && !isNaN(Number(m.healthPercent))) return Number(m.healthPercent);
-    if (m.healthScore != null && !isNaN(Number(m.healthScore))) return Number(m.healthScore);
-    if (typeof m.health === "number" && !isNaN(m.health)) return m.health;
-    if (typeof m.health === "string") {
-      const parsed = parseInt(m.health.replace("%", "").trim(), 10);
-      if (!isNaN(parsed)) return parsed;
-    }
+    const scores = (m.components || []).map((c: any) => {
+      const condition = Number(c.condition);
+      if (condition >= 5) return 35; // Critical
 
-    // Match with fleetMachines if available
-    const name = m.name || m.machineName || m.model || m.machine;
-    const fm = fleetMachines.find((f: any) => f.id === m.id || f.machine === name || f.machineName === name || f.fleet === m.serialNumber);
-    if (fm) {
-      if (fm.healthPercent != null && !isNaN(Number(fm.healthPercent))) return Number(fm.healthPercent);
-      if (typeof fm.health === "string") {
-        const p = parseInt(fm.health.replace("%", "").trim(), 10);
-        if (!isNaN(p)) return p;
+      let score = Number(c.healthScore ?? 100);
+      const planned = Number(c.plannedLife);
+      if (planned > 0) {
+        const used = Number(c.currentHours || 0) - Number(c.installHours || 0);
+        score = Math.min(score, Math.max(0, Math.round(100 - (used / planned) * 100)));
       }
-    }
+      if (condition === 4) score = Math.min(score, 65); // Warning
+      return score;
+    });
 
-    const status = String(m.status || "").toLowerCase();
-    if (status === "critical") return 35;
-    if (status === "warning" || status === "maintenance") return 65;
-    return 100;
-  }, [fleetMachines]);
+    return Math.min(Number(m.healthScore ?? 100), ...scores);
+  }, []);
+
 
   // Dynamic Machine Health List (with assigned operator & artisan matching)
   const machineHealth = useMemo(() => {
@@ -647,7 +628,7 @@ export default function SupervisorDashboard() {
     const criticalCount = machineHealth.filter((m) => m.status === "Critical").length;
 
     return [
-      { name: "Healthy", value: healthyCount || 1 },
+      { name: "Healthy", value: healthyCount },
       { name: "Warning", value: warningCount },
       { name: "Critical", value: criticalCount },
     ];
