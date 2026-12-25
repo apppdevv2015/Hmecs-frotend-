@@ -561,7 +561,8 @@ export default function StaffManagement() {
   const [togglingStaffId, setTogglingStaffId] = useState<string | number | null>(null);
 
   const handleToggleStaffStatus = async (staff: Staff) => {
-    if (togglingStaffId) return;
+    // CHANGE 1: read-only role (engineer) status change nahi kar sakta
+    if (readOnly || togglingStaffId) return;
 
     const nextStatus = !staff.isActive;
     const previousStaffList = staffList;
@@ -1033,12 +1034,18 @@ export default function StaffManagement() {
                       </td>
 
                       <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                        <label className="relative inline-flex cursor-pointer items-center">
+                        {/* CHANGE 2: readOnly hone par cursor normal rahega */}
+                        <label
+                          className={`relative inline-flex items-center ${
+                            readOnly ? "cursor-default" : "cursor-pointer"
+                          }`}
+                        >
                           <input
                             type="checkbox"
                             checked={staff.isActive}
                             onChange={() => handleToggleStaffStatus(staff)}
-                            disabled={togglingStaffId === staff.id}
+                            // CHANGE 3: readOnly role ke liye toggle disabled
+                            disabled={readOnly || togglingStaffId === staff.id}
                             className="peer sr-only"
                           />
                           <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-emerald-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none dark:border-slate-600 dark:bg-slate-700" />
@@ -1060,7 +1067,7 @@ export default function StaffManagement() {
                         </span>
                       </td>
 
-                                            <td className="px-6 py-4 text-center">
+                      <td className="px-6 py-4 text-center">
                         <div className="flex items-center justify-center gap-2">
                           <ActionButton
                             title="View Staff Details"
@@ -1091,7 +1098,6 @@ export default function StaffManagement() {
                           )}
                         </div>
                       </td>
-
                     </tr>
                   ))
                 ) : (
@@ -1111,8 +1117,7 @@ export default function StaffManagement() {
                 <ErrorState message={error} />
               ) : paginatedStaff.length > 0 ? (
                 paginatedStaff.map((staff) => (
-
-                                   <MobileStaffCard
+                  <MobileStaffCard
                     key={staff.id}
                     staff={staff}
                     onView={() => openViewModal(staff)}
@@ -1472,7 +1477,7 @@ function MobileStaffCard({
         </div>
       </div>
 
-            <div className="mt-4 flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+      <div className="mt-4 flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
         <ActionButton title="View Staff Details" onClick={onView} tone="view">
           <Eye size={15} strokeWidth={2.4} />
         </ActionButton>
@@ -1489,8 +1494,6 @@ function MobileStaffCard({
           </>
         )}
       </div>
-
-
     </div>
   );
 }

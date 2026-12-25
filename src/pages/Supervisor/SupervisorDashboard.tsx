@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from "react-redux";
 import type { RootState, AppDispatch } from "../../redux/store";
 import { fetchMachines } from "../../redux/slices/machineSlice";
 import Pagination from "../../components/common/Pagination";
+import { fetchAllJobCards } from "../../services/Job card/jobCardService";
+import type { JobCard } from "../../services/Job card/jobCardService";
 import {
   AlertTriangle,
   Activity,
@@ -30,7 +32,7 @@ import { machineService } from "../../services/companyadmin/machineService";
 import { componentService } from "../../services/companyadmin/componentService";
 import { supervisorTaskService } from "../../services/Task/supervisorTaskService";
 import { supervisorAlertsService, type AlertItem } from "../../services/Task/supervisorAlertsService";
-import { reportApprovalService, type Report, type HistoryEntry } from "../../services/Task/reportApprovalService";
+import { reportApprovalService, type HistoryEntry } from "../../services/Task/reportApprovalService";
 import SupervisorUserDetailModal, { type UserDetailData } from "../../components/supervisor/SupervisorUserDetailModal";
 import { userService, normalizeUsersResponse } from "../../services/Auth/userService";
 import { apiRequest } from "../../services/api";
@@ -220,14 +222,21 @@ export default function SupervisorDashboard() {
     }
     return false;
   });
-
+  const getCardState = (card: JobCard) => {
+    const s = String(card.status || "").toUpperCase().trim();
+    if (s === "APPROVED" || s === "CLOSED") return "completed";
+    if (s === "WAITING_FOR_APPROVAL") return "pending";
+    if (s === "REJECTED" || s === "REVIEWED") return "other";
+    if (card.supervisorApprovedAt) return "completed";
+    return s === "IN_PROGRESS" ? "inProgress" : "other";
+  };
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const [fleetMachines, setFleetMachines] = useState<any[]>([]);
   const [components, setComponents] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const [reports, setReports] = useState<Report[]>([]);
+  const [jobCards, setJobCards] = useState<JobCard[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [taskAssignments, setTaskAssignments] = useState<any[]>([]);
   const [backendAssignedMachines, setBackendAssignedMachines] = useState<any[]>([]);
@@ -266,7 +275,7 @@ export default function SupervisorDashboard() {
         apiRequest(`/machines/company-fleet${queryParam}`),
         componentService.getComponents(),
         supervisorAlertsService.getAlerts(),
-        reportApprovalService.getReports(),
+        fetchAllJobCards(),
         reportApprovalService.getHistory(),
         supervisorTaskService.getSupervisorTaskData(),
         userService.getUsers({ limit: 100 }),
@@ -309,9 +318,7 @@ export default function SupervisorDashboard() {
         setAlerts(alertsRes.value);
       }
 
-      if (reportsRes.status === "fulfilled" && Array.isArray(reportsRes.value)) {
-        setReports(reportsRes.value);
-      }
+      setJobCards(reportsRes.status === "fulfilled" ? (reportsRes.value as JobCard[]) : []);
 
       if (historyRes.status === "fulfilled" && Array.isArray(historyRes.value)) {
         setHistory(historyRes.value);
@@ -636,57 +643,53 @@ export default function SupervisorDashboard() {
 
   // Dynamic Maintenance Summary
   const maintenanceSummary: MaintenanceItem[] = useMemo(() => {
-    const totalReports = Math.max(1, reports.length);
-    const pendingCount = reports.filter((r) => r.status === "pending").length;
-    const reviewedCount = reports.filter((r) => r.status === "reviewed").length;
-    const approvedCount = reports.filter((r) => r.status === "approved").length;
-
-    return [
-      {
-        label: "Pending",
-        value: pendingCount,
-        icon: Clock,
-        percentage: Math.round((pendingCount / totalReports) * 100),
-      },
-      {
-        label: "In Progress",
-        value: reviewedCount,
-        icon: Wrench,
-        percentage: Math.round((reviewedCount / totalReports) * 100),
-      },
-      {
-        label: "Completed",
-        value: approvedCount,
-        icon: CheckCircle2,
-        percentage: Math.round((approvedCount / totalReports) * 100),
-      },
+    const states = jobCards.map(getCardState);
+    const count = (x: string) => states.filter((s) => s === x).length;
+    const rows = [
+      { label: "Pending", value: count("pending"), icon: Clock },
+      { label: "In Progress", value: count("inProgress"), icon: Wrench },
+      { label: "Completed", value: count("completed"), icon: CheckCircle2 },
     ];
-  }, [reports]);
+    const total = Math.max(1, rows.reduce((sum, r) => sum + r.value, 0));
+    return rows.map((r) => ({ ...r, percentage: Math.round((r.value / total) * 100) }));
+  }, [jobCards]);
 
-  // Dynamic Weekly Task Trend (Calculated from real PostgreSQL database reports & task logs)
   const taskTrendData = useMemo(() => {
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const dayCompletedMap = [0, 0, 0, 0, 0, 0, 0];
-    const dayPendingMap = [0, 0, 0, 0, 0, 0, 0];
+    const data = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
+      day,
+      completed: 0,
+      pending: 0,
+    }));
 
-    reports.forEach((r: any) => {
-      if (r.createdAt || r.date || r.timestamp || r.updatedAt) {
-        const d = new Date(r.createdAt || r.date || r.timestamp || r.updatedAt);
-        const dayIdx = (d.getDay() + 6) % 7; // Mon = 0 ... Sun = 6
-        if (r.status === "approved" || r.status === "completed" || r.status === "reviewed") {
-          dayCompletedMap[dayIdx] += 1;
-        } else {
-          dayPendingMap[dayIdx] += 1;
-        }
-      }
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
+
+    jobCards.forEach((card) => {
+      const state = getCardState(card);
+      if (state !== "completed" && state !== "pending") return;
+
+      const d = new Date(
+        state === "completed"
+          ? card.supervisorApprovedAt || card.actualFinishDate || card.createdAt
+          : card.createdAt
+      );
+      if (!(d >= start)) return;
+
+      data[(d.getDay() + 6) % 7][state] += 1;
     });
 
-    return days.map((day, idx) => ({
-      day,
-      completed: dayCompletedMap[idx],
-      pending: dayPendingMap[idx],
-    }));
-  }, [reports]);
+    return data;
+  }, [jobCards]);
+
+  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
+  const today = new Date().toLocaleDateString("en-US", { weekday: "short" });
+
+  const chartData = taskTrendData.map((item) =>
+    item.day === (hoveredDay ?? today)
+      ? item
+      : { ...item, completed: 0, pending: 0 }
+  );
 
   // Dynamic Recent Activities Feed
   const recentActivities: ActivityItem[] = useMemo(() => {
@@ -879,6 +882,7 @@ export default function SupervisorDashboard() {
 
         {/* ── Weekly Chart + Alert Priority ─────────────────────────────────── */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+          
           {/* Area Chart */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424] xl:col-span-2">
             <SectionHeader
@@ -894,8 +898,10 @@ export default function SupervisorDashboard() {
             <div className="h-[280px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                 <AreaChart
-                  data={taskTrendData}
+                  data={chartData}
                   margin={{ top: 4, right: 4, bottom: 0, left: -16 }}
+                  onMouseMove={(state: any) => setHoveredDay(state?.activeLabel ?? null)}
+                  onMouseLeave={() => setHoveredDay(null)}
                 >
                   <defs>
                     <linearGradient id="gCompleted" x1="0" y1="0" x2="0" y2="1">
@@ -907,22 +913,9 @@ export default function SupervisorDashboard() {
                       <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid
-                    strokeDasharray="2 4"
-                    stroke={gridStroke}
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="day"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={axisTickStyle}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tick={axisTickStyle}
-                  />
+                  <CartesianGrid strokeDasharray="2 4" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTickStyle} />
+                  <YAxis tickLine={false} axisLine={false} tick={axisTickStyle} allowDecimals={false} />
                   <Tooltip content={<CustomTooltip />} />
                   <Area
                     type="monotone"
@@ -933,6 +926,7 @@ export default function SupervisorDashboard() {
                     fill="url(#gCompleted)"
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
+                    isAnimationActive={false}
                   />
                   <Area
                     type="monotone"
@@ -943,6 +937,7 @@ export default function SupervisorDashboard() {
                     fill="url(#gPending)"
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -953,18 +948,13 @@ export default function SupervisorDashboard() {
                 { label: "Pending", color: "#f59e0b" },
               ].map((l) => (
                 <div key={l.label} className="flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ background: l.color }}
-                  />
-                  <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                    {l.label}
-                  </span>
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />
+                  <span className="text-[12px] text-slate-500 dark:text-slate-400">{l.label}</span>
                 </div>
               ))}
             </div>
           </div>
-
+          
           {/* Donut / Alert Priority */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424]">
             <SectionHeader
