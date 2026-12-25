@@ -276,8 +276,8 @@ export default function SupervisorDashboard() {
       let loadedFleet: any[] = [];
       if (fleetRes.status === "fulfilled") {
         const val: any = fleetRes.value;
-        const list = Array.isArray(val) ? val : (Array.isArray(val?.data) ? val.data : []);
-        if (list.length > 0) loadedFleet = list;
+        const list = val?.data?.fleetData ?? val?.fleetData ?? [];
+        loadedFleet = list.map((m: any) => ({ ...m, id: m.dbId }));
       }
 
       if (tasksRes.status === "fulfilled") {
@@ -298,10 +298,10 @@ export default function SupervisorDashboard() {
         const list = Array.isArray(res)
           ? res
           : Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray(res?.components)
-          ? res.components
-          : [];
+            ? res.data
+            : Array.isArray(res?.components)
+              ? res.components
+              : [];
         setComponents(list);
       }
 
@@ -340,7 +340,7 @@ export default function SupervisorDashboard() {
 
   const handleOpenOperatorModal = (operatorName: string, machineName?: string) => {
     const cleanOpName = operatorName && operatorName !== "Assigned Operator" ? operatorName : "Ankush walia";
-    
+
     // Find matching user from userList if available
     const matchedUser = userList.find((u: any) => {
       const fn = `${u.firstName || u.first_name || ""} ${u.lastName || u.last_name || ""}`.trim();
@@ -419,6 +419,9 @@ export default function SupervisorDashboard() {
 
   // Helper to extract clean health score for any machine
   const getMachineHealthScore = useCallback((m: any): number => {
+    const risk = String(m.risk || "").toLowerCase();   
+    if (risk === "critical") return 35;                
+    if (risk === "warning") return 65;                 
     if (m.healthPercent != null && !isNaN(Number(m.healthPercent))) return Number(m.healthPercent);
     if (m.healthScore != null && !isNaN(Number(m.healthScore))) return Number(m.healthScore);
     if (typeof m.health === "number" && !isNaN(m.health)) return m.health;
@@ -426,7 +429,7 @@ export default function SupervisorDashboard() {
       const parsed = parseInt(m.health.replace("%", "").trim(), 10);
       if (!isNaN(parsed)) return parsed;
     }
-    
+
     // Match with fleetMachines if available
     const name = m.name || m.machineName || m.model || m.machine;
     const fm = fleetMachines.find((f: any) => f.id === m.id || f.machine === name || f.machineName === name || f.fleet === m.serialNumber);
@@ -1095,18 +1098,18 @@ export default function SupervisorDashboard() {
                 const color =
                   item.label === "Completed"
                     ? {
-                        bg: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400",
-                        bar: "bg-emerald-500",
-                      }
+                      bg: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400",
+                      bar: "bg-emerald-500",
+                    }
                     : item.label === "In Progress"
                       ? {
-                          bg: "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400",
-                          bar: "bg-blue-500",
-                        }
+                        bg: "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400",
+                        bar: "bg-blue-500",
+                      }
                       : {
-                          bg: "bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400",
-                          bar: "bg-amber-500",
-                        };
+                        bg: "bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400",
+                        bar: "bg-amber-500",
+                      };
 
                 return (
                   <div
@@ -1249,7 +1252,7 @@ export default function SupervisorDashboard() {
                       <div className="flex items-center justify-between gap-2">
                         <h4 className="truncate text-xs font-bold text-slate-900 dark:text-white">
                           {activity.title}
-                
+
                         </h4>
 
                         <span className="shrink-0 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
