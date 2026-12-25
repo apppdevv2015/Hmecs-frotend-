@@ -274,13 +274,17 @@ export default function SupervisorDashboard() {
       ]);
 
       let loadedFleet: any[] = [];
-      console.log("fleetRes", fleetRes);
-
       if (fleetRes.status === "fulfilled") {
         const val: any = fleetRes.value;
         const list =
-          val?.data?.data?.fleetData ?? val?.data?.fleetData ?? val?.fleetData ?? [];
+          val?.fleetData ??
+          val?.data?.fleetData ??
+          val?.data?.data?.fleetData ??
+          [];
         loadedFleet = list.map((m: any) => ({ ...m, id: m.dbId }));
+        console.log("FLEET CHECK", val, loadedFleet);
+      } else {
+        console.log("FLEET FAILED", fleetRes.reason);
       }
 
       console.log("fleet", loadedFleet.map((m) => [m.name, m.risk]));
