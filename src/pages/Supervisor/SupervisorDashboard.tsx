@@ -426,30 +426,23 @@ export default function SupervisorDashboard() {
 
   // Helper to extract clean health score for any machine
   const getMachineHealthScore = useCallback((m: any): number => {
-    if (m.healthPercent != null && !isNaN(Number(m.healthPercent))) return Number(m.healthPercent);
-    if (m.healthScore != null && !isNaN(Number(m.healthScore))) return Number(m.healthScore);
-    if (typeof m.health === "number" && !isNaN(m.health)) return m.health;
-    if (typeof m.health === "string") {
-      const parsed = parseInt(m.health.replace("%", "").trim(), 10);
-      if (!isNaN(parsed)) return parsed;
-    }
+    const scores = (m.components || []).map((c: any) => {
+      const condition = Number(c.condition);
+      if (condition >= 5) return 35; // Critical
 
-    // Match with fleetMachines if available
-    const name = m.name || m.machineName || m.model || m.machine;
-    const fm = fleetMachines.find((f: any) => f.id === m.id || f.machine === name || f.machineName === name || f.fleet === m.serialNumber);
-    if (fm) {
-      if (fm.healthPercent != null && !isNaN(Number(fm.healthPercent))) return Number(fm.healthPercent);
-      if (typeof fm.health === "string") {
-        const p = parseInt(fm.health.replace("%", "").trim(), 10);
-        if (!isNaN(p)) return p;
+      let score = Number(c.healthScore ?? 100);
+      const planned = Number(c.plannedLife);
+      if (planned > 0) {
+        const used = Number(c.currentHours || 0) - Number(c.installHours || 0);
+        score = Math.min(score, Math.max(0, Math.round(100 - (used / planned) * 100)));
       }
-    }
+      if (condition === 4) score = Math.min(score, 65); // Warning
+      return score;
+    });
 
-    const status = String(m.status || "").toLowerCase();
-    if (status === "critical") return 35;
-    if (status === "warning" || status === "maintenance") return 65;
-    return 100;
-  }, [fleetMachines]);
+    return Math.min(Number(m.healthScore ?? 100), ...scores);
+  }, []);
+
 
   // Dynamic Machine Health List (with assigned operator & artisan matching)
   const machineHealth = useMemo(() => {
@@ -642,7 +635,7 @@ export default function SupervisorDashboard() {
     const criticalCount = machineHealth.filter((m) => m.status === "Critical").length;
 
     return [
-      { name: "Healthy", value: healthyCount || 1 },
+      { name: "Healthy", value: healthyCount },
       { name: "Warning", value: warningCount },
       { name: "Critical", value: criticalCount },
     ];
@@ -661,6 +654,12 @@ export default function SupervisorDashboard() {
     return rows.map((r) => ({ ...r, percentage: Math.round((r.value / total) * 100) }));
   }, [jobCards]);
 
+  // Monday 00:00 of the current week
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekStartTime = weekStart.getTime();
+
   const taskTrendData = useMemo(() => {
     const data = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
       day,
@@ -668,9 +667,9 @@ export default function SupervisorDashboard() {
       pending: 0,
     }));
 
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - 6);
+    const start = new Date(weekStartTime);
+    const end = new Date(weekStartTime);
+    end.setDate(end.getDate() + 7); // next Monday 00:00
 
     jobCards.forEach((card) => {
       const state = getCardState(card);
@@ -681,13 +680,13 @@ export default function SupervisorDashboard() {
           ? card.supervisorApprovedAt || card.actualFinishDate || card.createdAt
           : card.createdAt
       );
-      if (!(d >= start)) return;
+      if (!(d >= start && d < end)) return;
 
       data[(d.getDay() + 6) % 7][state] += 1;
     });
 
     return data;
-  }, [jobCards]);
+  }, [jobCards, weekStartTime]);
 
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
   const today = new Date().toLocaleDateString("en-US", { weekday: "short" });
@@ -889,7 +888,7 @@ export default function SupervisorDashboard() {
 
         {/* ── Weekly Chart + Alert Priority ─────────────────────────────────── */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          
+
           {/* Area Chart */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424] xl:col-span-2">
             <SectionHeader
@@ -961,7 +960,7 @@ export default function SupervisorDashboard() {
               ))}
             </div>
           </div>
-          
+
           {/* Donut / Alert Priority */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424]">
             <SectionHeader
