@@ -654,6 +654,12 @@ export default function SupervisorDashboard() {
     return rows.map((r) => ({ ...r, percentage: Math.round((r.value / total) * 100) }));
   }, [jobCards]);
 
+  // Monday 00:00 of the current week
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekStartTime = weekStart.getTime();
+
   const taskTrendData = useMemo(() => {
     const data = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
       day,
@@ -661,9 +667,9 @@ export default function SupervisorDashboard() {
       pending: 0,
     }));
 
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - 6);
+    const start = new Date(weekStartTime);
+    const end = new Date(weekStartTime);
+    end.setDate(end.getDate() + 7); // next Monday 00:00
 
     jobCards.forEach((card) => {
       const state = getCardState(card);
@@ -674,13 +680,13 @@ export default function SupervisorDashboard() {
           ? card.supervisorApprovedAt || card.actualFinishDate || card.createdAt
           : card.createdAt
       );
-      if (!(d >= start)) return;
+      if (!(d >= start && d < end)) return;
 
       data[(d.getDay() + 6) % 7][state] += 1;
     });
 
     return data;
-  }, [jobCards]);
+  }, [jobCards, weekStartTime]);
 
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
   const today = new Date().toLocaleDateString("en-US", { weekday: "short" });
@@ -882,7 +888,7 @@ export default function SupervisorDashboard() {
 
         {/* ── Weekly Chart + Alert Priority ─────────────────────────────────── */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          
+
           {/* Area Chart */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424] xl:col-span-2">
             <SectionHeader
@@ -954,7 +960,7 @@ export default function SupervisorDashboard() {
               ))}
             </div>
           </div>
-          
+
           {/* Donut / Alert Priority */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424]">
             <SectionHeader
