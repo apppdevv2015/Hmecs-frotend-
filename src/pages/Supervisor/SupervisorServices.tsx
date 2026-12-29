@@ -378,16 +378,11 @@ export default function SupervisorServicesHub() {
             ) || "—",
           equipmentType: getApiString(log, ["category"]) || "—",
           site: getApiString(log, ["site", "location"]) || "—",
-          status:
-            getApiString(log, ["overallStatus"]) ||
-            (getApiNumber(log, ["overallHealthScore"]) !== undefined
-              ? getApiNumber(log, ["overallHealthScore"])! < 50
-                ? "Critical"
-                : getApiNumber(log, ["overallHealthScore"])! < 85
-                  ? "Warning"
-                  : "Optimal"
-              : "Unknown"),
-          healthScore: getApiNumber(log, ["overallHealthScore"]),
+          status: getApiString(log, ["overallStatus", "status"]) || "Unknown",
+          healthScore: getApiNumber(log, [
+            "overallHealthScore",
+            "overallMachineHealth",
+          ]),
           assignedOperatorId: null,
           assignedOperatorName: null,
           assignedArtisanId: null,
@@ -403,7 +398,6 @@ export default function SupervisorServicesHub() {
 
       // Combine all assignment records
       const combined = [...mappedAssignments, ...mappedAuditLogs];
-      console.log({ assignedList, auditLogs });
       setAssignments(combined);
     } catch (err) {
       console.error("Failed to load assignment and service logs:", err);
