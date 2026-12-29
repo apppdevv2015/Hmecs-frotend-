@@ -79,7 +79,10 @@ const getApiNumber = (
   keys: string[],
 ): number | undefined => {
   for (const key of keys) {
-    const value = record[key];
+    const raw = record[key];
+    // convert a numeric string like "40" into the number 40
+    const value =
+      typeof raw === "string" && raw.trim() ? Number(raw) : raw;
 
     if (typeof value === "number" && Number.isFinite(value)) {
       return value;
@@ -400,7 +403,7 @@ export default function SupervisorServicesHub() {
 
       // Combine all assignment records
       const combined = [...mappedAssignments, ...mappedAuditLogs];
-
+      console.log({ assignedList, auditLogs });
       setAssignments(combined);
     } catch (err) {
       console.error("Failed to load assignment and service logs:", err);
@@ -748,15 +751,13 @@ export default function SupervisorServicesHub() {
                   </tr>
                 ) : (
                   paginatedLogs.map((log, index) => {
-                    const rowNumber =
-                      (currentPage - 1) * pageSize + index + 1;
+                    const rowNumber = (currentPage - 1) * pageSize + index + 1;
 
-                    const score = log.healthScore ?? 100;
-                    const isCrit =
-                      score < 50 || log.status === "Critical";
-
-                    const isWarn =
-                      (!isCrit && score < 85) || log.status === "Warning";
+                    const score = log.healthScore;
+                    const status = log.status.toUpperCase();
+                    const isCrit = status === "CRITICAL" || (score !== undefined && score < 50);
+                    const isWarn = !isCrit && (status === "WARNING" || (score !== undefined && score < 85));
+                    const isUnknown = !isCrit && !isWarn && score === undefined && status !== "OPTIMAL";
 
                     return (
                       <tr
@@ -868,28 +869,28 @@ export default function SupervisorServicesHub() {
                         {/* Health Status */}
                         <td className="px-6 py-4">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${isCrit
-                              ? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
-                              : isWarn
-                                ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${isUnknown
+                              ? "border-slate-200 bg-slate-50 text-slate-600"
+                              : isCrit
+                                ? "border-red-200 bg-red-50 text-red-700"
+                                : isWarn
+                                  ? "border-amber-200 bg-amber-50 text-amber-700"
+                                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
                               }`}
                           >
                             <span
-                              className={`h-2 w-2 rounded-full ${isCrit
-                                ? "bg-red-500"
-                                : isWarn
-                                  ? "bg-amber-500"
-                                  : "bg-emerald-500"
+                              className={`h-2 w-2 rounded-full ${isUnknown
+                                ? "bg-slate-400"
+                                : isCrit
+                                  ? "bg-red-500"
+                                  : isWarn
+                                    ? "bg-amber-500"
+                                    : "bg-emerald-500"
                                 }`}
                             />
 
-                            {isCrit
-                              ? "Critical"
-                              : isWarn
-                                ? "Warning"
-                                : "Optimal"}{" "}
-                            {score}%
+                            {isCrit ? "Critical" : isWarn ? "Warning" : isUnknown ? "N/A" : "Optimal"}
+                            {score !== undefined && ` ${score}%`}
                           </span>
                         </td>
 
