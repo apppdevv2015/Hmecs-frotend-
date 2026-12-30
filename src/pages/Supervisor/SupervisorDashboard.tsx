@@ -882,7 +882,7 @@ export default function SupervisorDashboard() {
 
         {/* ── Weekly Chart + Alert Priority ─────────────────────────────────── */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          
+
           {/* Area Chart */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424] xl:col-span-2">
             <SectionHeader
@@ -954,7 +954,7 @@ export default function SupervisorDashboard() {
               ))}
             </div>
           </div>
-          
+
           {/* Donut / Alert Priority */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1424]">
             <SectionHeader
