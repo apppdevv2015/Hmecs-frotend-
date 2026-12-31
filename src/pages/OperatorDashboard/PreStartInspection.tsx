@@ -583,14 +583,14 @@ function ChecklistRow({
   const { images, addImages, removeImage } = useImageUpload(
     item.imageUrl
       ? [
-          {
-            id: "existing",
-            file: null,
-            previewUrl: item.imageUrl,
-            name: "photo.jpg",
-            sizeKb: 0,
-          },
-        ]
+        {
+          id: "existing",
+          file: null,
+          previewUrl: item.imageUrl,
+          name: "photo.jpg",
+          sizeKb: 0,
+        },
+      ]
       : [],
   );
   const [localValue, setLocalValue] = useState(item.value || "");
@@ -964,7 +964,7 @@ function ComponentHealthSection({
                 Inspection Ready
               </h4>
               <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                Submit all component readings for backend health evaluation.
+                Submit all component readings for  health evaluation.
               </p>
             </div>
           </div>
@@ -1034,7 +1034,7 @@ function UpdateComponentModal({
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-900/60 flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Backend Health Score
+              Health Score
             </p>
             <div className="mt-1 flex items-center gap-2">
               <span className="text-2xl font-black text-slate-900 dark:text-white">
@@ -1567,6 +1567,18 @@ const requireApiData = <T,>(response: InspectionApiResponse<T>): T => {
 // ============================================================================
 // Page
 // ============================================================================
+const toParameterArray = (raw: unknown): ComponentParameter[] => {
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (Array.isArray(raw)) return raw;
+  const fields = (raw as { customFields?: unknown } | null)?.customFields;
+  return Array.isArray(fields) ? fields : [];
+};
 
 const PreStartInspection: React.FC = () => {
   const [machine, setMachine] = useState<Machine | null>(null);
@@ -1661,13 +1673,15 @@ const PreStartInspection: React.FC = () => {
         const templateComponent = template.components.find(
           (candidate) => candidate.name === apiComponent.name,
         );
-        const parameterDefinitions =
+        const parameterDefinitions = toParameterArray(
           apiComponent.parameters ??
           apiComponent.inspectionParameters ??
-          templateComponent?.parameters ??
-          [];
+          templateComponent?.parameters,
+        );
+        const savedParameters = toParameterArray(savedRecord?.parameters);
+
         const parameters = parameterDefinitions.map((parameter) => {
-          const savedParameter = savedRecord?.parameters.find(
+          const savedParameter = savedParameters.find(
             (candidate) => candidate.name === parameter.name,
           );
           return {
@@ -1766,7 +1780,7 @@ const PreStartInspection: React.FC = () => {
     "idle" | "saving" | "success" | "error"
   >("idle");
 
-  const handleSaveComponentUpdate = async (updates: {
+  const handleSaveComponentUpdate = (updates: {
     currentReading: string;
     notes: string;
     images: IssueImage[];
@@ -1793,66 +1807,36 @@ const PreStartInspection: React.FC = () => {
       return;
     }
 
-    const componentChecklist = inspectionItems.filter(
-      (item) => item.componentId === updateTarget.id,
-    );
-    const customFields = parameters.map((parameter) => {
-      const checklistItem = componentChecklist.find(
-        (item) => item.parameterName === parameter.name,
-      );
-      return {
-        name: parameter.name,
-        value: String(parameter.currentVal ?? parameter.value),
-        safeMin: parameter.safeMin,
-        safeMax: parameter.safeMax,
-        unit: parameter.unit,
-        description: parameter.description,
-        status: checklistItem?.status,
-      };
-    });
 
-    try {
-      const response = await apiCall<InspectionApiResponse<unknown>>(
-        `/machines/${encodeURIComponent(machine.id)}/manual-data`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            componentId: updateTarget.id,
-            componentName: updateTarget.name,
-            componentCategory: updateTarget.category,
-            customFields,
-            readings: Object.fromEntries(
-              componentChecklist.map((item) => [
-                item.parameterName ?? item.label,
-                item.value ?? "",
-              ]),
-            ),
-            checklist: Object.fromEntries(
-              componentChecklist.map((item) => [
-                item.parameterName ?? item.label,
-                item.status,
-              ]),
-            ),
-            brand: machine.brand ?? machine.manufacturer,
-            category: machine.type,
-            modelName: machine.model,
-            serialNumber: machine.serialNumber,
-            machineName: machine.name,
-            companyId: machine.companyId,
-            companyName: machine.companyName,
-          }),
-        },
-      );
-      requireApiData(response);
-      await loadMachineAndComponents();
-      setUpdateTarget(null);
-    } catch (saveError) {
-      showErrorToast(
-        saveError instanceof Error
-          ? saveError.message
-          : "Could not save the inspection readings.",
-      );
-    }
+    // No API call here: keep the readings on screen, Submit Inspection saves them
+    setComponentsState((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).map(([category, list]) => [
+          category,
+          list.map((component) =>
+            component.id === updateTarget.id
+              ? {
+                ...component,
+                parameters,
+                currentReading: updates.currentReading,
+              }
+              : component,
+          ),
+        ]),
+      ),
+    );
+
+    setInspectionItems((previous) =>
+      previous.map((item) => {
+        if (item.componentId !== updateTarget.id) return item;
+        const match = parameters.find((p) => p.name === item.parameterName);
+        return match
+          ? { ...item, value: String(match.currentVal ?? match.value) }
+          : item;
+      }),
+    );
+
+    setUpdateTarget(null);
   };
 
   const handleSaveNewCustomComponent = async (
@@ -1971,10 +1955,10 @@ const PreStartInspection: React.FC = () => {
       setMachine((previous) =>
         previous
           ? {
-              ...previous,
-              healthScore: result.machineHealth.overallMachineHealth,
-              status: result.machineHealth.machineStatus,
-            }
+            ...previous,
+            healthScore: result.machineHealth.overallMachineHealth,
+            status: result.machineHealth.machineStatus,
+          }
           : previous,
       );
       setComponentsState((previous) =>
@@ -1990,11 +1974,11 @@ const PreStartInspection: React.FC = () => {
                 );
                 return savedComponent
                   ? {
-                      ...component,
-                      healthScore: savedComponent.healthScore,
-                      status: savedComponent.status,
-                      parameters: savedComponent.parameters,
-                    }
+                    ...component,
+                    healthScore: savedComponent.healthScore,
+                    status: savedComponent.status,
+                    parameters: savedComponent.parameters,
+                  }
                   : component;
               }),
             ],
