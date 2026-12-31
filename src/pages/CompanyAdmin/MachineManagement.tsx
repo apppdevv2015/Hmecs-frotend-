@@ -238,10 +238,10 @@ const normalizeMachine = (item: any, index: number): Machine => {
     ).replace(/^DEMO-/i, ""),
     equipmentType: String(
       item?.equipmentType ??
-        item?.equipment_type ??
-        item?.type ??
-        item?.category ??
-        "N/A",
+      item?.equipment_type ??
+      item?.type ??
+      item?.category ??
+      "N/A",
     ),
     condition:
       item?.condition || item?.grade
@@ -440,7 +440,7 @@ const MachineTypesOverviewSection: React.FC<{ machines?: Machine[] }> = ({
 
       const matchingMachines = safeList.filter((m) => {
         const mType = String(
-          m.equipmentType || (m as any).equipment_type  || "",
+          m.equipmentType || (m as any).equipment_type || "",
         ).toLowerCase();
         const mName = String(m.name || "").toLowerCase();
         return (
@@ -682,11 +682,10 @@ const MachineTypesOverviewSection: React.FC<{ machines?: Machine[] }> = ({
                   key={idx}
                   type="button"
                   onClick={() => setSlideIndex(idx)}
-                  className={`h-2 rounded-full transition-all ${
-                    slideIndex === idx
-                      ? "w-6 bg-blue-600 dark:bg-blue-500"
-                      : "w-2 bg-slate-300 hover:bg-slate-400 dark:bg-slate-700 dark:hover:bg-slate-600"
-                  }`}
+                  className={`h-2 rounded-full transition-all ${slideIndex === idx
+                    ? "w-6 bg-blue-600 dark:bg-blue-500"
+                    : "w-2 bg-slate-300 hover:bg-slate-400 dark:bg-slate-700 dark:hover:bg-slate-600"
+                    }`}
                   title={`Go to slide ${idx + 1}`}
                 />
               ))}
@@ -993,9 +992,9 @@ const MachineManagement: React.FC = () => {
             prev.map((machine) =>
               machine.id === editMachine.id
                 ? {
-                    ...machine,
-                    ...payload,
-                  }
+                  ...machine,
+                  ...payload,
+                }
                 : machine,
             ),
           );
@@ -1210,11 +1209,10 @@ const MachineManagement: React.FC = () => {
             <button
               type="button"
               onClick={() => setSelectedEqFilter("All")}
-              className={`shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold transition-all ${
-                selectedEqFilter === "All"
-                  ? "bg-blue-600 text-white shadow-md"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101f33] dark:text-slate-300 dark:hover:bg-[#15273f]"
-              }`}
+              className={`shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold transition-all ${selectedEqFilter === "All"
+                ? "bg-blue-600 text-white shadow-md"
+                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101f33] dark:text-slate-300 dark:hover:bg-[#15273f]"
+                }`}
             >
               All Equipment ({machines.length})
             </button>
@@ -1234,11 +1232,10 @@ const MachineManagement: React.FC = () => {
                   key={type}
                   type="button"
                   onClick={() => setSelectedEqFilter(type)}
-                  className={`shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold transition-all ${
-                    isActive
-                      ? "bg-blue-600 text-white shadow-md"
-                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101f33] dark:text-slate-300 dark:hover:bg-[#15273f]"
-                  }`}
+                  className={`shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold transition-all ${isActive
+                    ? "bg-blue-600 text-white shadow-md"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101f33] dark:text-slate-300 dark:hover:bg-[#15273f]"
+                    }`}
                 >
                   {type} ({count})
                 </button>
@@ -1267,11 +1264,10 @@ const MachineManagement: React.FC = () => {
                     key={type}
                     type="button"
                     onClick={() => setSelectedEqFilter(type)}
-                    className={`shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold transition-all ${
-                      isActive
-                        ? "bg-blue-600 text-white shadow-md"
-                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101f33] dark:text-slate-300 dark:hover:bg-[#15273f]"
-                    }`}
+                    className={`shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold transition-all ${isActive
+                      ? "bg-blue-600 text-white shadow-md"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101f33] dark:text-slate-300 dark:hover:bg-[#15273f]"
+                      }`}
                   >
                     {type} ({count})
                   </button>
@@ -1315,11 +1311,10 @@ const MachineManagement: React.FC = () => {
                     <tr
                       key={machine.id}
                       onClick={() => setSelectedOverviewMachine(machine.name)}
-                      className={`cursor-pointer transition hover:bg-slate-50 dark:hover:bg-white/[0.03] ${
-                        selectedOverviewMachine === machine.name
-                          ? "bg-blue-50/60 dark:bg-blue-900/10"
-                          : ""
-                      }`}
+                      className={`cursor-pointer transition hover:bg-slate-50 dark:hover:bg-white/[0.03] ${selectedOverviewMachine === machine.name
+                        ? "bg-blue-50/60 dark:bg-blue-900/10"
+                        : ""
+                        }`}
                     >
                       <td className="px-6 py-4 text-sm font-extrabold text-slate-500 dark:text-slate-400">
                         {(currentPage - 1) * numericRowsPerPage + index + 1}
@@ -1489,8 +1484,8 @@ const MachineManagement: React.FC = () => {
 
                         <p className="mt-1 max-w-md text-sm font-medium leading-6 text-slate-500 dark:text-slate-400">
                           {searchQuery.trim()
-                            ? "Aapke search query ke liye koi machine record nahi mila. Dusra search term try karein."
-                            : "Abhi machine API se koi data nahi mila. Add Machine button se new machine create kar sakte hain."}
+                            ? "No machine records found for your search query. Try a different search term."
+                            : "No machine data available. You can add a new machine using the Add Machine button."}
                         </p>
                       </div>
                     </td>
@@ -1600,11 +1595,10 @@ const MachineManagement: React.FC = () => {
                     options={equipmentOptions}
                     onChange={(value) => updateField("equipmentType", value)}
                     placeholder="Select Equipment Type"
-                    triggerClassName={`h-11 w-full rounded-lg border bg-white px-4 text-sm font-semibold text-slate-700 dark:bg-[#101f33] dark:text-white ${
-                      formErrors.equipmentType
-                        ? "border-red-500 focus:border-red-500 focus:ring-red-500/10"
-                        : "border-slate-300 dark:border-slate-700"
-                    }`}
+                    triggerClassName={`h-11 w-full rounded-lg border bg-white px-4 text-sm font-semibold text-slate-700 dark:bg-[#101f33] dark:text-white ${formErrors.equipmentType
+                      ? "border-red-500 focus:border-red-500 focus:ring-red-500/10"
+                      : "border-slate-300 dark:border-slate-700"
+                      }`}
                   />
 
                   <div className="mt-1 min-h-[20px]">
@@ -1623,53 +1617,32 @@ const MachineManagement: React.FC = () => {
                     </span>
                   </div>
 
-                  <select
-                    value={formData.condition || ""}
-                    onChange={(e) => updateField("condition", e.target.value)}
-                    className="h-11 w-full rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-[#101f33] dark:text-white"
-                  >
-                    <option value="">Select Condition Grade (Optional)</option>
-
-                    <option value="1 - NEW">
-                      1 - NEW (Pristine / Brand New)
-                    </option>
-                    <option value="2 - GOOD">
-                      2 - GOOD (Normal Operational)
-                    </option>
-                    <option value="3 - MONITOR">
-                      3 - MONITOR (Fair / Minor Wear)
-                    </option>
-                    <option value="4 - WARNING">
-                      4 - WARNING (High Wear / Service Needed)
-                    </option>
-                    <option value="5 - CRITICAL">
-                      5 - CRITICAL (Major Damage / Immediate Repair)
-                    </option>
-
-                    {conditionsList.length > 0 ? (
-                      conditionsList.map((cond: any) => (
-                        <option key={cond.id || cond.rating} value={cond.rating}>
-                          {cond.rating} - {cond.code || cond.name} ({cond.name})
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="1">1 - EXCELLENT (Excellent / Optimal)</option>
-                        <option value="2">2 - GOOD (Good / Operational)</option>
-                        <option value="3">3 - FAIR (Fair / Maintenance Due)</option>
-                        <option value="4">4 - POOR (Poor / Attention Needed)</option>
-                        <option value="5">5 - CRITICAL (Critical / Down)</option>
-                      </>
-                    )}
-
-                  </select>
+                  <AppSelect
+                    value={formData.condition ? String(formData.condition) : ""}
+                    onChange={(value) => updateField("condition", value)}
+                    placeholder="Select Condition Grade (Optional)"
+                    options={
+                      conditionsList.length > 0
+                        ? conditionsList.map((cond: any) => ({
+                          value: String(cond.rating),
+                          label: `${cond.rating} - ${cond.code || cond.name} (${cond.name})`,
+                        }))
+                        : [
+                          { value: "1", label: "1 - EXCELLENT (Optimal)" },
+                          { value: "2", label: "2 - GOOD (Operational)" },
+                          { value: "3", label: "3 - FAIR (Maintenance Due)" },
+                          { value: "4", label: "4 - POOR (Performance Issues)" },
+                          { value: "5", label: "5 - CRITICAL (Down)" },
+                        ]
+                    }
+                  />
 
                   <div className="mt-1 min-h-[20px]" />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="mb-1.5 block text-xs font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                    Machine Image (Photo)
+                    Machine Image (Picture)
                   </label>
                   <div className="flex items-center gap-5">
                     <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-slate-200 bg-slate-100 shadow-inner dark:border-slate-800 dark:bg-slate-900">
@@ -1880,13 +1853,12 @@ function MachineDetailsModal({
                 </span>
                 <div className="mt-1 flex items-center gap-3">
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-black uppercase tracking-wider ${
-                      isCritical
-                        ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400"
-                        : isWarning
-                          ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400"
-                          : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400"
-                    }`}
+                    className={`rounded-full px-3 py-1 text-xs font-black uppercase tracking-wider ${isCritical
+                      ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400"
+                      : isWarning
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400"
+                        : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400"
+                      }`}
                   >
                     {isCritical
                       ? "Critical"
@@ -2141,13 +2113,12 @@ const FormInput: React.FC<FormInputProps> = ({
         </span>
         {maxLength && (
           <span
-            className={`text-[11px] font-semibold ${
-              value.length > maxLength
-                ? "text-red-500 font-bold"
-                : value.length === maxLength
-                  ? "text-amber-500 font-bold"
-                  : "text-slate-400"
-            }`}
+            className={`text-[11px] font-semibold ${value.length > maxLength
+              ? "text-red-500 font-bold"
+              : value.length === maxLength
+                ? "text-amber-500 font-bold"
+                : "text-slate-400"
+              }`}
           >
             {value.length} / {maxLength}
           </span>
@@ -2161,11 +2132,10 @@ const FormInput: React.FC<FormInputProps> = ({
         maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`h-11 w-full rounded-lg border bg-white px-4 text-sm font-semibold text-slate-700 outline-none transition placeholder:text-slate-400 focus:ring-4 dark:bg-[#101f33] dark:text-white ${
-          error
-            ? "border-red-500 focus:border-red-500 focus:ring-red-500/10"
-            : "border-slate-300 focus:border-blue-500 focus:ring-blue-500/10 dark:border-slate-700"
-        }`}
+        className={`h-11 w-full rounded-lg border bg-white px-4 text-sm font-semibold text-slate-700 outline-none transition placeholder:text-slate-400 focus:ring-4 dark:bg-[#101f33] dark:text-white ${error
+          ? "border-red-500 focus:border-red-500 focus:ring-red-500/10"
+          : "border-slate-300 focus:border-blue-500 focus:ring-blue-500/10 dark:border-slate-700"
+          }`}
       />
 
       <div className="mt-1 min-h-[20px]">
